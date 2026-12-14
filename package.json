@@ -1,0 +1,40 @@
+{
+  "name": "aura-todo",
+  "productName": "Aura",
+  "version": "2.16.1",
+  "description": "A voice companion todo app that greets you when you open your laptop",
+  "main": "main.js",
+  "author": "You",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.personal.aura",
+    "productName": "Aura",
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "orb.html",
+      "focus-widget.html",
+      "icon.png",
+      "icon.ico",
+      "vendor/**/*"
+    ]
+  }
+}

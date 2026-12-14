@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Aura Orb</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: transparent; overflow: hidden; }
+
+  .shell { width: 80px; height: 80px; display: grid; place-items: center; }
+
+  .orb {
+    width: 46px; height: 46px; border-radius: 50%;
+    cursor: grab;
+    position: relative;
+    background:
+      radial-gradient(circle at 32% 30%, rgba(255,255,255,0.6), transparent 45%),
+      conic-gradient(from 210deg, var(--c1), var(--c2), var(--c3), var(--c1));
+    transition: transform 0.15s ease;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  /* Glow lives in a contained gradient that fades out well before the
+     window edge — a clipped box-shadow was what looked like a square. */
+  .orb::before {
+    content: '';
+    position: absolute; inset: -16px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--glow) 0%, transparent 60%);
+    animation: breathe 5s ease-in-out infinite;
+    pointer-events: none;
+    z-index: -1;
+  }
+  .orb:hover { transform: scale(1.1); }
+  .orb.dragging { cursor: grabbing; transform: scale(1.04); }
+  .orb.dragging::before { animation: none; }
+
+  @keyframes breathe {
+    0%, 100% { opacity: 0.55; }
+    50%      { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) { .orb::before { animation: none; } }
+
+  .badge {
+    position: absolute; top: -4px; right: -4px;
+    min-width: 17px; height: 17px; padding: 0 4px;
+    border-radius: 9px;
+    background: #ffffff; color: #1a1a2e;
+    font-family: 'Segoe UI', sans-serif; font-size: 10px; font-weight: 700;
+    display: grid; place-items: center;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    pointer-events: none;
+  }
+  .badge.hidden { display: none; }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <div class="orb" id="orb" title="Tap to open · Drag to move · Right-click to quit">
+      <div class="badge hidden" id="badge"></div>
+    </div>
+  </div>
+
+<script>
+  const THEMES = {
+    nocturne: { c1: '#8b7cf6', c2: '#5eead4', c3: '#6ea8f6', glow: 'rgba(139,124,246,0.55)' },
+    sakura:   { c1: '#f9a8d4', c2: '#fda4af', c3: '#fbcfe8', glow: 'rgba(249,168,212,0.6)'  },
+    glacier:  { c1: '#7dd3fc', c2: '#e0f2fe', c3: '#a5f3fc', glow: 'rgba(125,211,252,0.6)'  },
+    ocean:    { c1: '#22d3ee', c2: '#3b82f6', c3: '#2dd4bf', glow: 'rgba(34,211,238,0.55)'  }
+  };
+
+  async function refresh() {
+    const data = await window.aura.loadData();
+    const t = THEMES[data.theme] || THEMES.nocturne;
+    const root = document.documentElement;
+    root.style.setProperty('--c1', t.c1);
+    root.style.setProperty('--c2', t.c2);
+    root.style.setProperty('--c3', t.c3);
+    root.style.setProperty('--glow', t.glow);
+
+    const badge = document.getElementById('badge');
+    const f = data.focus;
+    if (f && (f.paused || f.endsAt > Date.now())) {
+      const ms = f.paused ? f.remain : f.endsAt - Date.now();
+      badge.textContent = Math.max(1, Math.ceil(ms / 60000)) + 'm';
+      badge.classList.remove('hidden');
+    } else {
+      const pending = (data.tasks || []).filter(x => !x.done).length;
+      badge.textContent = pending;
+      badge.classList.toggle('hidden', pending === 0);
+    }
+  }
+
+  /* ---------- Hold & drag from anywhere on the orb ---------- */
+  const orb = document.getElementById('orb');
+  let dragging = false;
+  let grabX = 0, grabY = 0;   // where inside the window the grab started
+
+  let moved = false;
+
+  orb.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    dragging = true;
+    moved = false;
+    grabX = e.clientX;
+    grabY = e.clientY;
+    orb.classList.add('dragging');
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    if (Math.abs(e.clientX - grabX) > 4 || Math.abs(e.clientY - grabY) > 4) moved = true;
+    if (moved) window.aura.moveOrb(e.screenX - grabX, e.screenY - grabY);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (dragging && !moved) window.aura.openFromOrb();   // a tap (no drag) opens Aura
+    dragging = false;
+    orb.classList.remove('dragging');
+  });
+
+  // right-click: Open / Quit menu
+  window.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    window.aura.orbContext();
+  });
+
+  window.aura.onOrbRefresh(refresh);
+  setInterval(refresh, 20000);   // keep the focus countdown current
+  refresh();
+</script>
+</body>
+</html>

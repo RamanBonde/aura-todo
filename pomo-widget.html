@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Aura Pomodoro</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: transparent; overflow: hidden; }
+  body { padding: 12px; }
+
+  .card {
+    position: relative; width: 100%;
+    -webkit-app-region: drag;
+    border-radius: 18px;
+    border: 1px solid var(--edge, rgba(255,255,255,0.12));
+    background: linear-gradient(160deg, var(--bg-a, #0f1222), var(--bg-b, #1b1430));
+    padding: 20px 16px 15px; cursor: grab;
+  }
+
+  .ctrls {
+    position: absolute; top: 9px; right: 9px;
+    -webkit-app-region: no-drag; display: flex; gap: 5px;
+    opacity: 0; transition: opacity 0.15s ease; pointer-events: none;
+  }
+  .card:hover .ctrls { opacity: 1; pointer-events: auto; }
+  .ctrls button {
+    border: none; cursor: pointer; border-radius: 6px;
+    width: 22px; height: 22px; padding: 0; line-height: 1;
+    background: #ffffff;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .ctrls button:hover { background: #ffffff; transform: scale(1.1); }
+  .ctrls button svg { width: 11px; height: 11px; display: block; }
+  .ctrls button svg * { fill: #1a1a2e; stroke: #1a1a2e; }
+
+  .row { display: flex; align-items: center; gap: 13px; }
+  .dot {
+    width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+    background:
+      radial-gradient(circle at 32% 30%, rgba(255,255,255,0.55), transparent 45%),
+      conic-gradient(from 210deg, var(--c1, #8b7cf6), var(--c2, #5eead4), var(--c1, #8b7cf6));
+    animation: spin 8s linear infinite;
+  }
+  .dot.break { background:
+      radial-gradient(circle at 32% 30%, rgba(255,255,255,0.55), transparent 45%),
+      conic-gradient(from 210deg, var(--ember, #f4a97f), var(--c1, #8b7cf6), var(--ember, #f4a97f)); }
+  .dot.paused { animation: none; opacity: 0.5; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .mid { flex: 1; min-width: 0; }
+  .label { font-family: 'Segoe UI', sans-serif; font-size: 8.5px; letter-spacing: 0.16em;
+    text-transform: uppercase; color: var(--mist, #9aa0b8); }
+  .label.break { color: var(--ember, #f4a97f); }
+  .sub { font-family: 'Segoe UI', sans-serif; font-size: 11px; color: var(--ink, #eceef8); margin-top: 2px; }
+  .time {
+    font-family: 'Segoe UI', sans-serif; font-weight: 600; font-size: 27px;
+    color: var(--ink, #eceef8); font-variant-numeric: tabular-nums; flex-shrink: 0; padding-right: 2px;
+  }
+</style>
+</head>
+<body>
+  <div class="card" id="card" title="Drag to move">
+    <div class="ctrls">
+      <button id="open" title="Open Aura" aria-label="Open Aura">
+        <svg viewBox="0 0 24 24"><path d="M4 4h7v2H6v5H4V4zm16 16h-7v-2h5v-5h2v7z"/></svg>
+      </button>
+      <button id="pause" title="Pause / Resume" aria-label="Pause or resume">
+        <svg id="pause-ico" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+      </button>
+      <button class="end" id="end" title="Reset" aria-label="Reset">
+        <svg id="end-ico" viewBox="0 0 24 24"></svg>
+      </button>
+    </div>
+    <div class="row">
+      <div class="dot" id="dot"></div>
+      <div class="mid">
+        <div class="label" id="label">Focus</div>
+        <div class="sub" id="sub">Pomodoro</div>
+      </div>
+      <div class="time" id="time">--:--</div>
+    </div>
+  </div>
+
+<script>
+  const THEMES = {
+    nocturne: { c1:'#8b7cf6', c2:'#5eead4', ember:'#f4a97f', bgA:'#0f1222', bgB:'#1b1430', ink:'#eceef8', mist:'#9aa0b8', edge:'rgba(255,255,255,0.12)', danger:'#f28ba8' },
+    sakura:   { c1:'#f9a8d4', c2:'#fda4af', ember:'#d1567c', bgA:'#fdf0f5', bgB:'#f7dde9', ink:'#43263c', mist:'#a2798f', edge:'rgba(74,29,51,0.14)', danger:'#d13d64' },
+    glacier:  { c1:'#7dd3fc', c2:'#a5f3fc', ember:'#2e7fb8', bgA:'#ecf5fb', bgB:'#d8e9f5', ink:'#16344a', mist:'#6b8aa3', edge:'rgba(22,52,74,0.14)', danger:'#d13d64' },
+    ocean:    { c1:'#22d3ee', c2:'#3b82f6', ember:'#fbbf77', bgA:'#071e30', bgB:'#0a3547', ink:'#e6f4f6', mist:'#7fa3b5', edge:'rgba(255,255,255,0.12)', danger:'#f28ba8' }
+  };
+  let tick = null;
+
+  async function refresh() {
+    const data = await window.aura.loadData();
+    const th = THEMES[data.theme] || THEMES.nocturne;
+    const r = document.documentElement.style;
+    for (const [k,v] of Object.entries({ '--c1':th.c1,'--c2':th.c2,'--ember':th.ember,'--bg-a':th.bgA,'--bg-b':th.bgB,'--ink':th.ink,'--mist':th.mist,'--edge':th.edge,'--danger':th.danger })) r.setProperty(k,v);
+
+    const ps = data.pomoState;
+    const label = document.getElementById('label');
+    const sub = document.getElementById('sub');
+    const dot = document.getElementById('dot');
+    if (!ps || ps.idle) {
+      label.textContent = 'Ready'; label.classList.remove('break');
+      sub.textContent = 'Pomodoro'; dot.classList.remove('break');
+      document.getElementById('time').textContent = `${String((data.pomo && data.pomo.work) || 25).padStart(2,'0')}:00`;
+      document.getElementById('pause-ico').innerHTML = ICON_PLAY;
+      clearInterval(tick); return;
+    }
+    const isBreak = ps.phase !== 'work';
+    label.textContent = ps.phase === 'work' ? 'Focus' : ps.phase === 'long' ? 'Long break' : 'Short break';
+    label.classList.toggle('break', isBreak);
+    sub.textContent = `Session ${(ps.completedWork % 4) + (isBreak ? 0 : 1)} of 4`;
+    dot.classList.toggle('break', isBreak);
+    dot.classList.toggle('paused', !!ps.paused);
+    render(ps);
+  }
+
+  const ICON_PAUSE = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
+  const ICON_PLAY = '<path d="M7 5l12 7-12 7V5z"/>';
+  // pomo "Reset" = circular arrow
+  document.getElementById('end-ico').innerHTML = '<path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/>';
+
+  function render(ps) {
+    clearInterval(tick);
+    document.getElementById('pause-ico').innerHTML = ps.paused ? ICON_PLAY : ICON_PAUSE;
+    const paint = () => {
+      const ms = ps.paused ? ps.remain : ps.endsAt - Date.now();
+      if (ms <= 0) { document.getElementById('time').textContent = '00:00'; clearInterval(tick); return; }
+      const mm = Math.floor(ms / 60000), ss = Math.floor((ms % 60000) / 1000);
+      document.getElementById('time').textContent = `${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+    };
+    paint();
+    if (!ps.paused) tick = setInterval(paint, 500);
+  }
+
+  document.getElementById('open').onclick = () => window.aura.openFromPomoWidget();
+  document.getElementById('pause').onclick = () => window.aura.pausePomoFromWidget();
+  document.getElementById('end').onclick = () => window.aura.resetPomoFromWidget();
+  window.aura.onPomoRefresh(refresh);
+  refresh();
+</script>
+</body>
+</html>

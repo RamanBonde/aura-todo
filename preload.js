@@ -1,0 +1,30 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('aura', {
+  loadData: () => ipcRenderer.invoke('tasks:load'),
+  saveData: (data) => ipcRenderer.invoke('tasks:save', data),
+  minimize: () => ipcRenderer.send('window:minimize'),
+  maximize: () => ipcRenderer.send('window:maximize'),
+  hide: () => ipcRenderer.send('window:hide'),
+  hideToFocus: () => ipcRenderer.send('window:hide-focus'),
+  openFromFocusWidget: () => ipcRenderer.send('focuswidget:open'),
+  onFocusRefresh: (cb) => ipcRenderer.on('focus:refresh', cb),
+  resizeFocusWidget: (h) => ipcRenderer.send('focuswidget:resize', h),
+  pauseFocusFromWidget: () => ipcRenderer.send('focus:pause-toggle'),
+  onFocusPauseToggle: (cb) => ipcRenderer.on('focus:pause-toggle', cb),
+  endFocusFromWidget: () => ipcRenderer.send('focus:end'),
+  onFocusEnd: (cb) => ipcRenderer.on('focus:end', cb),
+  summon: () => ipcRenderer.send('window:summon'),
+  notify: (title, body) => ipcRenderer.send('notify', { title, body }),
+  openFromOrb: () => ipcRenderer.send('orb:open'),
+  moveOrb: (x, y) => ipcRenderer.send('orb:move', { x, y }),
+  onOrbRefresh: (cb) => ipcRenderer.on('orb:refresh', cb),
+  setAutoStart: (on) => ipcRenderer.send('autostart:set', on),
+  onQuickAdd: (cb) => ipcRenderer.on('quickadd:focus', cb),
+  orbContext: () => ipcRenderer.send('orb:context'),
+  quitApp: () => ipcRenderer.send('app:quit'),
+  getHotkey: () => ipcRenderer.invoke('hotkey:get'),
+  chatLLM: (payload) => ipcRenderer.invoke('ollama:chat', payload),
+  transcribe: (payload) => ipcRenderer.invoke('whisper:transcribe', payload),
+  onVoiceStart: (cb) => ipcRenderer.on('voice:start', cb)
+});

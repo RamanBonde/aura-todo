@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Aura Focus</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: transparent; overflow: hidden; }
+  /* transparent breathing room so nothing clips at the window edge */
+  body { padding: 12px; }
+
+  .card {
+    position: relative;
+    width: 100%;
+    -webkit-app-region: drag;
+    border-radius: 18px;
+    border: 1px solid var(--edge, rgba(255,255,255,0.12));
+    background: linear-gradient(160deg, var(--bg-a, #0f1222), var(--bg-b, #1b1430));
+    padding: 20px 16px 15px;
+    cursor: grab;
+    /* deliberately no drop-shadow here — that was the grey box */
+  }
+
+  /* controls: top-right corner, appear on hover */
+  .ctrls {
+    position: absolute; top: 9px; right: 9px;
+    -webkit-app-region: no-drag; display: flex; gap: 5px;
+    opacity: 0; transition: opacity 0.15s ease; pointer-events: none;
+  }
+  .card:hover .ctrls { opacity: 1; pointer-events: auto; }
+  .ctrls button {
+    border: none; cursor: pointer; border-radius: 6px;
+    width: 22px; height: 22px; padding: 0; line-height: 1;
+    background: #ffffff;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .ctrls button:hover { background: #ffffff; transform: scale(1.1); }
+  .ctrls button svg { width: 11px; height: 11px; display: block; }
+  .ctrls button svg * { fill: #1a1a2e; stroke: #1a1a2e; }
+
+  .row { display: flex; align-items: center; gap: 14px; }
+
+  /* draining ring with the time centered inside */
+  .ring-wrap { position: relative; width: 58px; height: 58px; flex-shrink: 0; }
+  .ring-wrap svg { transform: rotate(-90deg); display: block; }
+  .ring-track { fill: none; stroke: var(--edge, rgba(255,255,255,0.12)); stroke-width: 5; }
+  .ring-prog {
+    fill: none; stroke: url(#wgGrad); stroke-width: 5; stroke-linecap: round;
+    stroke-dasharray: 163.4; stroke-dashoffset: 163.4;
+    transition: stroke-dashoffset 0.5s linear;
+  }
+  .ring-time {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-family: 'Segoe UI', sans-serif; font-weight: 600; font-size: 13.5px;
+    color: var(--ink, #eceef8); font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  }
+  .ring-wrap.paused .ring-prog { opacity: 0.45; }
+
+  .mid { flex: 1; min-width: 0; }
+  .label { font-family: 'Segoe UI', sans-serif; font-size: 8.5px; letter-spacing: 0.16em;
+    text-transform: uppercase; color: var(--mist, #9aa0b8); }
+  .task {
+    font-family: 'Segoe UI', sans-serif; font-size: 12.5px; color: var(--ink, #eceef8);
+    margin-top: 2px; line-height: 1.3;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; overflow-wrap: anywhere;
+  }
+</style>
+</head>
+<body>
+  <div class="card" id="card" title="Drag to move">
+    <div class="ctrls">
+      <button id="open" title="Open Aura" aria-label="Open Aura">
+        <svg viewBox="0 0 24 24"><path d="M4 4h7v2H6v5H4V4zm16 16h-7v-2h5v-5h2v7z"/></svg>
+      </button>
+      <button id="pause" title="Pause / Resume" aria-label="Pause or resume">
+        <svg id="pause-ico" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+      </button>
+    </div>
+    <div class="row">
+      <div class="ring-wrap" id="ring-wrap">
+        <svg viewBox="0 0 58 58" width="58" height="58">
+          <defs>
+            <linearGradient id="wgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="var(--c1, #8b7cf6)" />
+              <stop offset="100%" stop-color="var(--c2, #5eead4)" />
+            </linearGradient>
+          </defs>
+          <circle class="ring-track" cx="29" cy="29" r="26" />
+          <circle class="ring-prog" id="ring-prog" cx="29" cy="29" r="26" />
+        </svg>
+        <div class="ring-time" id="time">--:--</div>
+      </div>
+      <div class="mid">
+        <div class="label">Focusing</div>
+        <div class="task" id="task">—</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const THEMES = {
+    nocturne: { c1:'#8b7cf6', c2:'#5eead4', bgA:'#0f1222', bgB:'#1b1430', ink:'#eceef8', mist:'#9aa0b8', edge:'rgba(255,255,255,0.12)', danger:'#f28ba8' },
+    sakura:   { c1:'#f9a8d4', c2:'#fda4af', bgA:'#fdf0f5', bgB:'#f7dde9', ink:'#43263c', mist:'#a2798f', edge:'rgba(74,29,51,0.14)', danger:'#d13d64' },
+    glacier:  { c1:'#7dd3fc', c2:'#a5f3fc', bgA:'#ecf5fb', bgB:'#d8e9f5', ink:'#16344a', mist:'#6b8aa3', edge:'rgba(22,52,74,0.14)', danger:'#d13d64' },
+    ocean:    { c1:'#22d3ee', c2:'#3b82f6', bgA:'#071e30', bgB:'#0a3547', ink:'#e6f4f6', mist:'#7fa3b5', edge:'rgba(255,255,255,0.12)', danger:'#f28ba8' }
+  };
+  let tick = null;
+
+  async function refresh() {
+    const data = await window.aura.loadData();
+    const th = THEMES[data.theme] || THEMES.nocturne;
+    const r = document.documentElement.style;
+    for (const [k,v] of Object.entries({ '--c1':th.c1,'--c2':th.c2,'--bg-a':th.bgA,'--bg-b':th.bgB,'--ink':th.ink,'--mist':th.mist,'--edge':th.edge,'--danger':th.danger })) r.setProperty(k,v);
+
+    const f = data.focus;
+    if (!f) { document.getElementById('task').textContent = 'No session'; document.getElementById('time').textContent = '--:--'; return; }
+    const t = (data.tasks || []).find(x => x.id === f.id);
+    document.getElementById('task').textContent = t ? t.title : 'Focus';
+    requestAnimationFrame(() => {
+      const h = document.querySelector('.card').offsetHeight + 24;
+      window.aura.resizeFocusWidget(Math.ceil(h));
+    });
+    render(f);
+  }
+
+  const ICON_PAUSE = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
+  const ICON_PLAY = '<path d="M7 5l12 7-12 7V5z"/>';
+
+  function render(f) {
+    clearInterval(tick);
+    document.getElementById('ring-wrap').classList.toggle('paused', !!f.paused);
+    document.getElementById('pause-ico').innerHTML = f.paused ? ICON_PLAY : ICON_PAUSE;
+    const CIRC = 163.4;   // 2π·26
+    const totalMs = (f.plannedMin || 25) * 60000;
+    const paint = () => {
+      const ms = f.paused ? f.remain : f.endsAt - Date.now();
+      if (ms <= 0) {
+        document.getElementById('time').textContent = '00:00';
+        document.getElementById('ring-prog').style.strokeDashoffset = CIRC;
+        clearInterval(tick); return;
+      }
+      const mm = Math.floor(ms / 60000), ss = Math.floor((ms % 60000) / 1000);
+      document.getElementById('time').textContent = `${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+      const fraction = Math.max(0, Math.min(1, ms / totalMs));
+      document.getElementById('ring-prog').style.strokeDashoffset = (CIRC * (1 - fraction)).toFixed(1);
+    };
+    paint();
+    if (!f.paused) tick = setInterval(paint, 500);
+  }
+
+  document.getElementById('open').onclick = () => window.aura.openFromFocusWidget();
+  document.getElementById('pause').onclick = () => window.aura.pauseFocusFromWidget();
+  window.aura.onFocusRefresh(refresh);
+  refresh();
+</script>
+</body>
+</html>
